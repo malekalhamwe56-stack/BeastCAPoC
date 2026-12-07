@@ -10,6 +10,8 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 45
     env:
+      BUNDLE: com.malekalhamwe.beastca
+      KEY_ID: QU7F5384FV
       HAS_SIGNING: ${{ secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
 
     steps:
@@ -53,8 +55,6 @@ jobs:
         if: env.HAS_SIGNING == 'true'
         env:
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
-          BUNDLE: ${{ secrets.BUNDLE_ID }}
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -o pipefail
@@ -74,7 +74,6 @@ jobs:
         if: env.HAS_SIGNING == 'true'
         env:
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -o pipefail

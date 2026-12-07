@@ -4,7 +4,7 @@ import UIKit
 
 /// Renders a pattern through the correction shader into an MTKView.
 @MainActor
-final class CorrectionRenderer: NSObject, @preconcurrency MTKViewDelegate {
+final class CorrectionRenderer: NSObject, MTKViewDelegate {
     enum Role {
         case glasses
         case loupe

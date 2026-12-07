@@ -63,7 +63,8 @@ The proof of concept works if steps 2–6 pass: the corrected pattern is shown o
 
 - `sh Verification/run_shader_tests.sh` compiles the actual `ChromaShader.metal` source as C++ against a small CPU stand-in for Metal and checks: exact whole-pixel shifts with every filter, X/Y sign conventions, symmetric subpixel shifts, no ringing or halos at hard edges, reversal of artificially added misalignment, centred radial correction, and the before/after modes. All pass.
 - Info.plist parses; the Xcode project file parses with no dangling references.
-- **Not done:** compiling the Swift code or the shader with Apple's compilers, and running anything on an iPhone. Expect possible small compile fixes on first build.
+- The app compiles with Xcode 27.1 (iOS 27 SDK) on GitHub Actions.
+- **Not done:** running anything on an iPhone or the glasses.
 
 Known trade-off: the "Sharp" filter prevents halos by clamping, which makes a 1 px line shifted by exactly half a pixel about 12% brighter in total. "Bilinear" keeps brightness exact but is softer. Step 7 decides which to keep.
 

@@ -2,7 +2,12 @@
 // Lets the real shader source compile with clang++ and run on test images on Linux.
 #pragma once
 #include <cstdint>
+#include <cstdio>
 #include <vector>
+
+// Apple's libc++ puts floor/abs in the global namespace, so route them to our own versions.
+#define floor metal_floor
+#define abs metal_abs
 
 #define vertex
 #define fragment
@@ -34,8 +39,8 @@ inline float2 operator-(float2 a, float2 b) { return float2(a.x - b.x, a.y - b.y
 inline float2 operator*(float2 a, float s) { return float2(a.x * s, a.y * s); }
 inline float2 operator/(float2 a, float s) { return float2(a.x / s, a.y / s); }
 
-inline float floor(float a) { return __builtin_floorf(a); }
-inline float abs(float a) { return a < 0 ? -a : a; }
+inline float metal_floor(float a) { return __builtin_floorf(a); }
+inline float metal_abs(float a) { return a < 0 ? -a : a; }
 inline float min(float a, float b) { return a < b ? a : b; }
 inline float max(float a, float b) { return a > b ? a : b; }
 inline int clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }

@@ -1,0 +1,5 @@
+.DS_Store
+xcuserdata/
+*.p8
+build/
+DerivedData/

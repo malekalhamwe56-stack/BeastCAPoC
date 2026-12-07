@@ -1,0 +1,54 @@
+// Minimal CPU stand-in for the parts of the Metal standard library that ChromaShader.metal uses.
+// Lets the real shader source compile with clang++ and run on test images on Linux.
+#pragma once
+#include <cstdint>
+#include <vector>
+
+#define vertex
+#define fragment
+#define constant const
+#define thread
+
+namespace metal {
+typedef uint32_t uint;
+
+struct float2 {
+    float x, y;
+    float2() : x(0), y(0) {}
+    float2(float a, float b) : x(a), y(b) {}
+};
+struct float4 {
+    float v[4];
+    float4() : v{0, 0, 0, 0} {}
+    float4(float a, float b, float c, float d) : v{a, b, c, d} {}
+    float operator[](uint i) const { return v[i]; }
+    float2 xy() const { return float2(v[0], v[1]); }
+};
+struct uint2 {
+    uint x, y;
+    uint2(uint a, uint b) : x(a), y(b) {}
+};
+
+inline float2 operator+(float2 a, float2 b) { return float2(a.x + b.x, a.y + b.y); }
+inline float2 operator-(float2 a, float2 b) { return float2(a.x - b.x, a.y - b.y); }
+inline float2 operator*(float2 a, float s) { return float2(a.x * s, a.y * s); }
+inline float2 operator/(float2 a, float s) { return float2(a.x / s, a.y / s); }
+
+inline float floor(float a) { return __builtin_floorf(a); }
+inline float abs(float a) { return a < 0 ? -a : a; }
+inline float min(float a, float b) { return a < b ? a : b; }
+inline float max(float a, float b) { return a > b ? a : b; }
+inline int clamp(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+inline float clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+inline float mix(float a, float b, float t) { return a + (b - a) * t; }
+
+// Linear-light RGBA texture, row-major, top row first.
+template <typename T>
+struct texture2d {
+    int w = 0, h = 0;
+    std::vector<float4> px;
+    uint get_width() const { return uint(w); }
+    uint get_height() const { return uint(h); }
+    float4 read(uint2 p) const { return px[p.y * w + p.x]; }
+};
+}  // namespace metal

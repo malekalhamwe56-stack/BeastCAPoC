@@ -17,6 +17,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # "New App" only offers registered bundle IDs; this does nothing once it exists.
+      - name: Register bundle ID
+        if: env.HAS_SIGNING == 'true'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: node Support/register_bundle_id.mjs "$BUNDLE" "XR Cinema"
+
       - name: Toolchain
         run: |
           xcodebuild -version

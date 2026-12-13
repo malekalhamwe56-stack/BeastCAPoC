@@ -1,0 +1,7 @@
+.DS_Store
+xcuserdata/
+*.p8
+*.keystore
+build/
+DerivedData/
+android/out/

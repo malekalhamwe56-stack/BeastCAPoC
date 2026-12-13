@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// Hosts the phone controls and asks iOS for the external display.
-final class ControlViewController: UIHostingController<ControlView> {
+final class ControlViewController: UIHostingController<RootView> {
     /// `UISceneAccessoryRegistration` on iOS 27; typed as Any so older systems can load the class.
     private var displayRegistration: Any?
 

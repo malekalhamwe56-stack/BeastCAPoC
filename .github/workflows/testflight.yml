@@ -2,7 +2,7 @@ name: Build and send to TestFlight
 
 on:
   push:
-    branches: [main]
+    branches: [main, xr-cinema]
   workflow_dispatch:
 
 jobs:
@@ -24,6 +24,9 @@ jobs:
 
       - name: Shader maths tests (CPU)
         run: sh Verification/run_shader_tests.sh
+
+      - name: Cinema engine test (Metal on the runner GPU)
+        run: sh Verification/run_cinema_test.sh
 
       # Works without any secrets: proves the Swift code and the Metal shader compile.
       - name: Compile check (unsigned)

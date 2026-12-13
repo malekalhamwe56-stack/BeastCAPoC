@@ -1,3 +1,16 @@
+# XR Cinema (فرع xr-cinema)
+
+فوق تجربة تصحيح حواف الألوان تحت، انضاف:
+
+- **السينما:** فيديو من الصور أو الملفات على النظارة، مع رفع فريمات وتحكم بالألوان والحدة وتصحيح CA.
+- **يوتيوب:** متصفح داخل التطبيق، وأزرار لتطبيقي يوتيوب ونتفلكس. هون النظارة بتعرض شاشة التلفون بدون معالجة.
+- **معايرة:** شاشة التجربة الأصلية متل ما هي.
+
+MKV ما بيشتغل (مشغّل iOS ما بيدعمه). ما انجرّب على آيفون ولا نظارة.
+فحص المحرك على ماك: `sh Verification/run_cinema_test.sh`. نسخة أندرويد بمجلد `android/`.
+
+---
+
 # Beast CA proof of concept
 
 A minimal iPhone app that draws test patterns on VITURE Beast XR glasses connected by USB-C and passes them through a Metal shader that moves the red and blue channels independently. It exists to answer one question: can an iPhone show real-time, per-pixel RGB correction on the Beast?

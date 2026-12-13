@@ -9,7 +9,7 @@ final class MainSceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: windowScene)
         window.overrideUserInterfaceStyle = .dark
-        window.rootViewController = ControlViewController(rootView: ControlView(model: AppModel.shared))
+        window.rootViewController = ControlViewController(rootView: RootView(model: AppModel.shared))
         window.makeKeyAndVisible()
         self.window = window
 

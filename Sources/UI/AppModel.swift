@@ -12,6 +12,16 @@ final class AppModel {
     var settings = CorrectionSettings() {
         didSet { save() }
     }
+    var picture = PictureSettings() {
+        didSet { savePicture() }
+    }
+    var correctVideoFringes = true
+    var screenContent: ScreenContent = .cinema {
+        didSet { onScreenContentChange?(screenContent) }
+    }
+    /// Lets the external scene hand the glasses back to mirroring.
+    @ObservationIgnored var onScreenContentChange: ((ScreenContent) -> Void)?
+    let cinema = CinemaPlayer()
     var pattern: TestPattern = .alignment
     var filter: ResampleFilter = .catmullRom
     var compare: CompareMode = .corrected
@@ -23,7 +33,13 @@ final class AppModel {
     let stats = FrameStats()
     private let storageKey = "correction.settings.v1"
 
+    private let pictureKey = "cinema.picture.v1"
+
     private init() {
+        if let data = UserDefaults.standard.data(forKey: pictureKey),
+           let saved = try? JSONDecoder().decode(PictureSettings.self, from: data) {
+            picture = saved
+        }
         if let data = UserDefaults.standard.data(forKey: storageKey),
            let saved = try? JSONDecoder().decode(CorrectionSettings.self, from: data) {
             settings = saved
@@ -83,6 +99,12 @@ final class AppModel {
         EVENTS
         \(events.joined(separator: "\n"))
         """
+    }
+
+    private func savePicture() {
+        if let data = try? JSONEncoder().encode(picture) {
+            UserDefaults.standard.set(data, forKey: pictureKey)
+        }
     }
 
     private func save() {

@@ -5,7 +5,7 @@ import UIKit
 final class ExternalDisplayViewController: UIViewController {
     private let model: AppModel
     private var metalView: MTKView?
-    private var renderer: CorrectionRenderer?
+    private var renderer: ScreenRouter?
 
     init(model: AppModel) {
         self.model = model
@@ -30,7 +30,7 @@ final class ExternalDisplayViewController: UIViewController {
         metalView.autoResizeDrawable = false
         metalView.framebufferOnly = true
 
-        let renderer = CorrectionRenderer(role: .glasses, core: core, model: model)
+        let renderer = ScreenRouter(core: core, model: model)
         metalView.delegate = renderer
         view.addSubview(metalView)
 

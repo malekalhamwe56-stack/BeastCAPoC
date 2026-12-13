@@ -13,13 +13,18 @@ final class ExternalSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         let window = UIWindow(windowScene: windowScene)
         window.rootViewController = ExternalDisplayViewController(model: AppModel.shared)
-        window.isHidden = false
+        window.isHidden = AppModel.shared.screenContent == .mirror
         self.window = window
+        // With no visible window iOS goes back to mirroring the phone.
+        AppModel.shared.onScreenContentChange = { [weak self] content in
+            self?.window?.isHidden = content == .mirror
+        }
         AppModel.shared.log("External scene connected")
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {
         window = nil
+        AppModel.shared.onScreenContentChange = nil
         AppModel.shared.display = nil
         AppModel.shared.log("External scene disconnected")
     }

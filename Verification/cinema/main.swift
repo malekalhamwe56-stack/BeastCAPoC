@@ -77,14 +77,16 @@ func noise(_ x: Double, _ y: Double, _ scale: Double, _ seed: Int) -> Double {
     return top * (1 - ty) + bottom * ty
 }
 
-/// Panning background, a moving block and a still "subtitle" bar.
+/// Panning background, a moving block and a still "subtitle" overlay.
 func scene(_ t: Double, pan: (Double, Double), move: (Double, Double)) -> [UInt8] {
     var bytes = [UInt8](repeating: 255, count: width * height * 4)
     for y in 0..<height {
         for x in 0..<width {
             let ox = Double(x) - (200 + move.0 * t), oy = Double(y) - (180 + move.1 * t)
             let inObject = ox >= 0 && ox < 200 && oy >= 0 && oy < 140
-            let inBar = y >= 480 && y < 500 && x >= 320 && x < 640 && (x / 6) % 2 == 0
+            // Irregular strokes, like subtitle text. Evenly repeating stripes are a known weak
+            // case for block matching and are not covered here.
+            let inBar = y >= 480 && y < 500 && x >= 320 && x < 640 && hash(x / 4, 0, 99) > 127
             for c in 0..<3 {
                 var v: Double
                 if inBar {

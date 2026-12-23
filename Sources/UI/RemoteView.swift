@@ -22,7 +22,7 @@ struct RemoteView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.gray.opacity(0.18), in: RoundedRectangle(cornerRadius: 18))
                 .overlay(alignment: .bottom) {
-                    Text("إصبع: المؤشر · نقرة: ضغط · إصبعان: تمرير · نقرة بإصبعين: رجوع · 3 أصابع يمين/يسار: تنقل")
+                    Text("إصبع: المؤشر · نقرة: ضغط · ضغط مطوّل وسحب: إمساك الصفحة · إصبعان: تمرير · نقرة بإصبعين: رجوع · 3 أصابع يمين/يسار: تنقل")
                         .font(.caption2).foregroundStyle(.secondary).padding(8)
                         .allowsHitTesting(false)
                 }
@@ -99,10 +99,32 @@ private struct Touchpad: UIViewRepresentable {
         @objc func scroll(_ pan: UIPanGestureRecognizer) {
             let delta = pan.translation(in: pan.view)
             pan.setTranslation(.zero, in: pan.view)
+            if pan.state == .began { browser.drag(true) }
             browser.scroll(dx: -delta.x * 2, dy: -delta.y * 2)
+            if pan.state == .ended || pan.state == .cancelled { browser.drag(false) }
         }
 
-        @objc func tap() { browser.click() }
+        private var last = CGPoint.zero
+
+        /// Press and hold, then move: grab the page and pull it.
+        @objc func grab(_ press: UILongPressGestureRecognizer) {
+            let point = press.location(in: press.view)
+            switch press.state {
+            case .began:
+                browser.drag(true)
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            case .changed:
+                browser.scroll(dx: (last.x - point.x) * 2.5, dy: (last.y - point.y) * 2.5)
+            default:
+                browser.drag(false)
+            }
+            last = point
+        }
+
+        @objc func tap() {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            browser.click()
+        }
         @objc func twoFingerTap() { browser.back() }
         @objc func swipeLeft() { browser.back() }
         @objc func swipeRight() { browser.forward() }
@@ -127,7 +149,9 @@ private struct Touchpad: UIViewRepresentable {
         let right = UISwipeGestureRecognizer(target: target, action: #selector(Coordinator.swipeRight))
         right.direction = .right
         right.numberOfTouchesRequired = 3
-        [move, scroll, tap, back, left, right].forEach(view.addGestureRecognizer)
+        let grab = UILongPressGestureRecognizer(target: target, action: #selector(Coordinator.grab))
+        grab.minimumPressDuration = 0.3
+        [move, scroll, grab, tap, back, left, right].forEach(view.addGestureRecognizer)
         return view
     }
 

@@ -23,7 +23,10 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
 
     /// Current correction, in glasses pixels: offset x, offset y, radial for red and blue.
     @ObservationIgnored var correction: () -> (red: [Float], blue: [Float]) = { ([0, 0, 0], [0, 0, 0]) }
-    @ObservationIgnored var cursorMoved: (CGPoint) -> Void = { _ in }
+    @ObservationIgnored var cursorChanged: (CGPoint, CursorShape) -> Void = { _, _ in }
+    @ObservationIgnored var clicked: () -> Void = {}
+    @ObservationIgnored private var shape = CursorShape.arrow
+    @ObservationIgnored private var dragging = false
     @ObservationIgnored private(set) var cursor = CGPoint(x: 640, y: 360)
 
     @ObservationIgnored private let desk = UIView()
@@ -157,14 +160,55 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
         let size = desk.bounds.size
         cursor.x = min(max(cursor.x + dx, 0), max(size.width - 1, 0))
         cursor.y = min(max(cursor.y + dy, 0), max(size.height - 1, 0))
-        cursorMoved(cursor)
-        // Let pages react to the pointer (menus, video controls).
+        cursorChanged(cursor, dragging ? .grab : shape)
         let now = CACurrentMediaTime()
-        if cursor.y >= barShown, now - lastHover > 0.08, dx != 0 || dy != 0 {
+        if !dragging, now - lastHover > 0.06, dx != 0 || dy != 0 {
             lastHover = now
-            run("\(Self.target)(\(pagePoint),['pointermove','mousemove','mouseover'])")
+            hover()
         }
     }
+
+    /// Picks the pointer for what is underneath, and highlights it.
+    private func hover() {
+        var overButton = false
+        for (view, _) in buttons {
+            let inside = !cinema && view.frame.contains(cursor)
+            view.backgroundColor = UIColor(white: 1, alpha: inside ? 0.3 : 0.1)
+            overButton = overButton || inside
+        }
+        if cursor.y < barShown {
+            setShape(overButton || addressLabel.frame.contains(cursor) ? .hand : .arrow)
+            run(Self.highlight + "(null)")
+            return
+        }
+        let script = """
+        (function(){var e=\(Self.target)(\(pagePoint),['pointerover','pointermove','mouseover','mousemove']);
+        var c=e&&(e.closest('a[href],button,summary,label,select,input[type=button],input[type=submit],input[type=checkbox],input[type=radio],[role=button],[role=link],[role=tab],[role=menuitem],[onclick]')
+        ||(getComputedStyle(e).cursor==='pointer'?e:null));\(Self.highlight)(c);return !!c;})()
+        """
+        web?.evaluateJavaScript(script) { [weak self] result, _ in
+            guard let self, cursor.y >= barShown else { return }
+            setShape(result as? Bool == true ? .hand : .arrow)
+        }
+    }
+
+    private func setShape(_ new: CursorShape) {
+        shape = new
+        cursorChanged(cursor, dragging ? .grab : new)
+    }
+
+    /// While dragging, the page follows the finger and the pointer is an open hand.
+    func drag(_ active: Bool) {
+        dragging = active
+        cursorChanged(cursor, active ? .grab : shape)
+        if !active { hover() }
+    }
+
+    private static let highlight = """
+    (function(n){var o=window.__beastHover;if(o===n)return;
+    if(o){o.style.outline=o.__beastOutline||'';}
+    window.__beastHover=n;if(n){n.__beastOutline=n.style.outline;n.style.outline='3px solid #5b8cff';}})
+    """
 
     private var pagePoint: String { "\(cursor.x / zoom),\((cursor.y - barShown) / zoom)" }
 
@@ -180,6 +224,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
     /// iOS apps cannot synthesise touches, so clicks and scrolling go through JavaScript.
     /// Content inside frames from another site does not respond to these.
     func click() {
+        clicked()
         if cursor.y < barShown {
             let point = CGPoint(x: cursor.x, y: cursor.y)
             buttons.first { $0.0.frame.contains(point) }?.1()

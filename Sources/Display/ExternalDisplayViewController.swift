@@ -6,7 +6,6 @@ final class ExternalDisplayViewController: UIViewController {
     private let model: AppModel
     private var metalView: MTKView?
     private var renderer: CorrectionRenderer?
-    private var cursor: UIImageView?
 
     init(model: AppModel) {
         self.model = model
@@ -42,23 +41,10 @@ final class ExternalDisplayViewController: UIViewController {
         self.renderer = renderer
 
         // The pointer is its own layer on top, so it moves at full frame rate.
-        let arrow = UIImageView(image: UIImage(systemName: "cursorarrow",
-                                               withConfiguration: UIImage.SymbolConfiguration(pointSize: 26, weight: .bold)))
-        arrow.tintColor = .white
-        arrow.layer.shadowColor = UIColor.black.cgColor
-        arrow.layer.shadowOpacity = 1
-        arrow.layer.shadowRadius = 2
-        arrow.layer.shadowOffset = .zero
-        view.addSubview(arrow)
-        cursor = arrow
-        model.browser.cursorMoved = { [weak self] point in self?.moveCursor(to: point) }
-    }
-
-    private func moveCursor(to point: CGPoint) {
-        guard let cursor else { return }
-        // The arrow's tip is near the top left of the symbol.
-        cursor.frame.origin = CGPoint(x: point.x - 4, y: point.y - 2)
-        cursor.isHidden = model.screenMode == .patterns || model.calibration.active
+        let pointer = CursorView(frame: .zero)
+        view.addSubview(pointer)
+        model.browser.cursorChanged = { [weak pointer] point, shape in pointer?.update(point: point, shape: shape) }
+        model.browser.clicked = { [weak pointer] in pointer?.pulse() }
     }
 
     override func viewDidLayoutSubviews() {

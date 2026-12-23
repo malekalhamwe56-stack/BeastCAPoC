@@ -39,7 +39,11 @@ jobs:
             -project BeastCAPoC.xcodeproj -scheme BeastCAPoC -configuration Release \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/build.log" | grep -E "error:|warning:|BUILD" || true
-          grep -q "BUILD SUCCEEDED" "$RUNNER_TEMP/build.log"
+          if ! grep -q "BUILD SUCCEEDED" "$RUNNER_TEMP/build.log"; then
+            # Show compiler errors on the run page as well as in the log.
+            grep -E "\.swift:[0-9]+:[0-9]+: error:" "$RUNNER_TEMP/build.log" | sort -u | head -10 | sed 's/^/::error::/'
+            exit 1
+          fi
 
       - name: Upload build log
         if: always()

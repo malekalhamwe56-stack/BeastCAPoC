@@ -21,7 +21,7 @@ final class AppModel {
     var settings = CorrectionSettings() {
         didSet { save() }
     }
-    var screenMode: ScreenMode = .patterns
+    var screenMode: ScreenMode = .browser
     var calibration = Calibration()
     let browser = BrowserController()
     var pattern: TestPattern = .alignment
@@ -36,6 +36,12 @@ final class AppModel {
     private let storageKey = "correction.settings.v1"
 
     private init() {
+        browser.correction = { [unowned self] in
+            // The same values the shader gets; zero while "original" is shown.
+            let u = uniforms()
+            if u.compareMode == CompareMode.original.rawValue { return ([0, 0, 0], [0, 0, 0]) }
+            return ([u.redOffset.x, u.redOffset.y, u.redRadial], [u.blueOffset.x, u.blueOffset.y, u.blueRadial])
+        }
         if let data = UserDefaults.standard.data(forKey: storageKey),
            let saved = try? JSONDecoder().decode(CorrectionSettings.self, from: data) {
             settings = saved

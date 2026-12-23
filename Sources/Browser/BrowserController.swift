@@ -4,46 +4,125 @@ import QuartzCore
 import UIKit
 import WebKit
 
-/// One web view that lives in the window on the glasses and is driven from the phone.
+enum VideoCommand: String { case toggle, back, ahead }
+
+/// The desktop shown on the glasses: a toolbar and one web view, driven by the phone.
 ///
-/// Corrected mode: the page is snapshotted, turned into a texture and drawn through the shader.
-/// That is a few frames per second to about 20, fine for reading, not for video.
-/// Direct mode: the web view itself is shown, smooth but uncorrected.
+/// Pages are snapshotted and drawn through the Metal shader. A playing video cannot be
+/// snapshotted, so while there is one the web view is shown live and the video itself is
+/// corrected inside the page (WebScripts.video).
 @MainActor
 @Observable
-final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate {
-    var address = "https://duckduckgo.com/"
-    private(set) var snapshotsPerSecond = 0.0
+final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
+    private(set) var address = ""
+    private(set) var cinema = false
+    private(set) var videoBlocked = false
+    /// Goes up each time a text field on the glasses is clicked, so the phone opens its keyboard.
+    private(set) var keyboardRequests = 0
+    var correctVideo = true
 
+    /// Current correction, in glasses pixels: offset x, offset y, radial for red and blue.
+    @ObservationIgnored var correction: () -> (red: [Float], blue: [Float]) = { ([0, 0, 0], [0, 0, 0]) }
+    @ObservationIgnored var cursorMoved: (CGPoint) -> Void = { _ in }
+    @ObservationIgnored private(set) var cursor = CGPoint(x: 640, y: 360)
+
+    @ObservationIgnored private let desk = UIView()
+    @ObservationIgnored private let toolbar = UIView()
+    @ObservationIgnored private let addressLabel = UILabel()
+    @ObservationIgnored private let clockLabel = UILabel()
+    @ObservationIgnored private var buttons: [(UIView, () -> Void)] = []
     @ObservationIgnored private var web: WKWebView?
-    @ObservationIgnored private let cursorView = UIView(frame: CGRect(x: 0, y: 0, width: 14, height: 14))
-    @ObservationIgnored private var cursor = CGPoint(x: 200, y: 200)
     @ObservationIgnored private var texture: (any MTLTexture)?
     @ObservationIgnored private var busy = false
     @ObservationIgnored private var lastStart = 0.0
+    @ObservationIgnored private var lastVideo = 0.0
+    @ObservationIgnored private var lastHover = 0.0
+    @ObservationIgnored private var command: VideoCommand?
+    @ObservationIgnored private var pixelsPerPoint: CGFloat = 1
 
-    private let zoom: CGFloat = 1.5
-    private let minimumInterval = 0.05
+    private let zoom: CGFloat = 1.25
+    private let barHeight: CGFloat = 56
 
-    var webView: WKWebView {
-        if let web { return web }
+    var videoActive: Bool { CACurrentMediaTime() - lastVideo < 1.2 }
+    private var barShown: CGFloat { cinema ? 0 : barHeight }
+
+    /// The view to place in the window on the glasses.
+    func rootView() -> UIView {
+        if web != nil { return desk }
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.defaultWebpagePreferences.preferredContentMode = .desktop
+        configuration.userContentController.addScriptMessageHandler(self, contentWorld: .defaultClient, name: "beast")
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: WebScripts.video, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: .defaultClient))
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
         view.pageZoom = zoom
         view.scrollView.contentInsetAdjustmentBehavior = .never
-        view.isOpaque = true
-        cursorView.backgroundColor = .systemYellow
-        cursorView.layer.cornerRadius = 7
-        cursorView.center = cursor
-        view.addSubview(cursorView)
         web = view
-        open(address)
-        return view
+        desk.backgroundColor = .black
+        desk.addSubview(view)
+        buildToolbar()
+        home()
+        return desk
     }
+
+    private func buildToolbar() {
+        toolbar.backgroundColor = UIColor(red: 0.06, green: 0.08, blue: 0.13, alpha: 1)
+        desk.addSubview(toolbar)
+        let items: [(String, () -> Void)] = [
+            ("chevron.backward", { [weak self] in self?.back() }),
+            ("chevron.forward", { [weak self] in self?.forward() }),
+            ("arrow.clockwise", { [weak self] in self?.reload() }),
+            ("house.fill", { [weak self] in self?.home() }),
+            ("keyboard", { [weak self] in self?.keyboardRequests += 1 }),
+            ("tv", { [weak self] in self?.toggleCinema() }),
+        ]
+        for (icon, action) in items {
+            let image = UIImageView(image: UIImage(systemName: icon))
+            image.tintColor = .white
+            image.contentMode = .center
+            image.backgroundColor = UIColor(white: 1, alpha: 0.1)
+            image.layer.cornerRadius = 12
+            toolbar.addSubview(image)
+            buttons.append((image, action))
+        }
+        for label in [addressLabel, clockLabel] {
+            label.textColor = .white
+            label.font = .systemFont(ofSize: 20)
+            label.textAlignment = .center
+            toolbar.addSubview(label)
+        }
+        addressLabel.backgroundColor = UIColor(white: 1, alpha: 0.06)
+        addressLabel.layer.cornerRadius = 12
+        addressLabel.clipsToBounds = true
+    }
+
+    /// Called when the window on the glasses is laid out, and when cinema changes.
+    func layout(size: CGSize, pixelsPerPoint: CGFloat) {
+        self.pixelsPerPoint = pixelsPerPoint
+        desk.frame = CGRect(origin: .zero, size: size)
+        arrange()
+    }
+
+    private func arrange() {
+        let size = desk.bounds.size
+        guard size.width > 0 else { return }
+        toolbar.isHidden = cinema
+        toolbar.frame = CGRect(x: 0, y: 0, width: size.width, height: barHeight)
+        web?.frame = CGRect(x: 0, y: barShown, width: size.width, height: size.height - barShown)
+        for (index, button) in buttons.enumerated() {
+            button.0.frame = CGRect(x: 10 + CGFloat(index) * 68, y: 6, width: 60, height: 44)
+        }
+        let left = 10 + CGFloat(buttons.count) * 68
+        clockLabel.frame = CGRect(x: size.width - 100, y: 6, width: 90, height: 44)
+        addressLabel.frame = CGRect(x: left + 8, y: 6, width: max(size.width - left - 120, 0), height: 44)
+        moveCursor(dx: 0, dy: 0)
+    }
+
+    // MARK: Commands
 
     func open(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -59,27 +138,63 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate {
             search?.queryItems = [URLQueryItem(name: "q", value: trimmed)]
             url = search?.url
         }
-        if let url { webView.load(URLRequest(url: url)) }
+        if let url { web?.load(URLRequest(url: url)) }
     }
 
-    func back() { webView.goBack() }
-    func forward() { webView.goForward() }
-    func reload() { webView.reload() }
+    func home() { web?.loadHTMLString(WebScripts.home, baseURL: nil) }
+    func back() { web?.goBack() }
+    func forward() { web?.goForward() }
+    func reload() { web?.reload() }
+
+    func toggleCinema() {
+        cinema.toggle()
+        arrange()
+    }
+
+    func video(_ command: VideoCommand) { self.command = command }
 
     func moveCursor(dx: CGFloat, dy: CGFloat) {
-        let bounds = webView.bounds
-        cursor.x = min(max(cursor.x + dx, 0), max(bounds.width - 1, 0))
-        cursor.y = min(max(cursor.y + dy, 0), max(bounds.height - 1, 0))
-        cursorView.center = cursor
+        let size = desk.bounds.size
+        cursor.x = min(max(cursor.x + dx, 0), max(size.width - 1, 0))
+        cursor.y = min(max(cursor.y + dy, 0), max(size.height - 1, 0))
+        cursorMoved(cursor)
+        // Let pages react to the pointer (menus, video controls).
+        let now = CACurrentMediaTime()
+        if cursor.y >= barShown, now - lastHover > 0.08, dx != 0 || dy != 0 {
+            lastHover = now
+            run("\(Self.target)(\(pagePoint),['pointermove','mousemove','mouseover'])")
+        }
     }
+
+    private var pagePoint: String { "\(cursor.x / zoom),\((cursor.y - barShown) / zoom)" }
+
+    /// Sends mouse events to the element under a point, looking into open shadow roots.
+    private static let target = """
+    (function(x,y,types){var e=document.elementFromPoint(x,y);
+    while(e&&e.shadowRoot){var i=e.shadowRoot.elementFromPoint(x,y);if(!i||i===e)break;e=i;}
+    if(!e)return null;
+    types.forEach(function(t){e.dispatchEvent(new (t.indexOf('pointer')===0?PointerEvent:MouseEvent)(t,
+    {bubbles:true,cancelable:true,composed:true,clientX:x,clientY:y,view:window}));});return e;})
+    """
 
     /// iOS apps cannot synthesise touches, so clicks and scrolling go through JavaScript.
     /// Content inside frames from another site does not respond to these.
     func click() {
-        run("""
-        (function(x,y){var e=document.elementFromPoint(x,y);if(!e)return;
-        if(e.focus)e.focus();e.click();})(\(cursor.x / zoom),\(cursor.y / zoom))
-        """)
+        if cursor.y < barShown {
+            let point = CGPoint(x: cursor.x, y: cursor.y)
+            buttons.first { $0.0.frame.contains(point) }?.1()
+            if addressLabel.frame.contains(point) { keyboardRequests += 1 }
+            return
+        }
+        let script = """
+        (function(){var e=\(Self.target)(\(pagePoint),['pointerdown','mousedown','pointerup','mouseup']);
+        if(!e)return false;var f=e.closest('input,textarea,[contenteditable]');
+        if(f){f.focus();f.click();return !/^(button|submit|checkbox|radio|range)$/.test(f.type);}
+        if(e.click)e.click();else e.dispatchEvent(new MouseEvent('click',{bubbles:true}));return false;})()
+        """
+        web?.evaluateJavaScript(script) { [weak self] result, _ in
+            if result as? Bool == true { self?.keyboardRequests += 1 }
+        }
     }
 
     func scroll(dx: CGFloat, dy: CGFloat) {
@@ -89,7 +204,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate {
           var s=getComputedStyle(e);
           if(/(auto|scroll)/.test(s.overflowY)&&e.scrollHeight>e.clientHeight){e.scrollBy(dx,dy);return;}
           e=e.parentElement;}
-        window.scrollBy(dx,dy);})(\(cursor.x / zoom),\(cursor.y / zoom),\(dx),\(dy))
+        window.scrollBy(dx,dy);})(\(pagePoint),\(dx),\(dy))
         """)
     }
 
@@ -98,6 +213,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate {
               let quoted = String(data: data, encoding: .utf8) else { return }
         run("document.execCommand('insertText',false,\(quoted))")
     }
+
+    func deleteBackward() { run("document.execCommand('delete')") }
 
     func pressEnter() {
         run("""
@@ -108,44 +225,46 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func run(_ script: String) {
-        webView.evaluateJavaScript(script, completionHandler: nil)
+        web?.evaluateJavaScript(script, completionHandler: nil)
     }
 
-    /// Latest page picture at exactly `width` x `height`; starts the next snapshot when due.
+    // MARK: Picture
+
+    /// Latest picture of the desktop at exactly `width` x `height`; starts the next one when due.
     func frame(width: Int, height: Int, core: MetalCore) -> (any MTLTexture)? {
         let now = CACurrentMediaTime()
-        if !busy, now - lastStart >= minimumInterval, let web, web.window != nil, !web.bounds.isEmpty {
+        if !busy, now - lastStart >= 0.05, let web, desk.window != nil, !web.bounds.isEmpty {
             busy = true
-            let previous = lastStart
             lastStart = now
+            clockLabel.text = Date().formatted(date: .omitted, time: .shortened)
             let configuration = WKSnapshotConfiguration()
             configuration.afterScreenUpdates = false
             Task { @MainActor in
                 defer { busy = false }
                 guard let image = try? await web.takeSnapshot(configuration: configuration),
                       let cgImage = image.cgImage else { return }
-                texture = makeTexture(cgImage, width: width, height: height, core: core)
-                if previous > 0 { snapshotsPerSecond = 1 / max(now - previous, 0.001) }
+                texture = compose(cgImage, width: width, height: height, core: core)
             }
         }
         guard let texture, texture.width == width, texture.height == height else { return nil }
         return texture
     }
 
-    private func makeTexture(_ image: CGImage, width: Int, height: Int, core: MetalCore) -> (any MTLTexture)? {
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+    private func compose(_ page: CGImage, width: Int, height: Int, core: MetalCore) -> (any MTLTexture)? {
+        guard !desk.bounds.isEmpty, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
                 data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                 space: space,
                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         else { return nil }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        // The snapshot holds page content only, so the cursor is drawn here (origin bottom-left).
-        if let web, !web.bounds.isEmpty {
-            let scale = CGFloat(width) / web.bounds.width
-            context.setFillColor(UIColor.systemYellow.cgColor)
-            context.fillEllipse(in: CGRect(x: cursor.x * scale - 7, y: CGFloat(height) - cursor.y * scale - 7,
-                                           width: 14, height: 14))
+        let scale = CGFloat(width) / desk.bounds.width
+        let bar = (barShown * scale).rounded()
+        // CoreGraphics counts from the bottom, so the page starts at 0 and the toolbar sits above it.
+        context.draw(page, in: CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height) - bar))
+        if !cinema {
+            context.translateBy(x: 0, y: CGFloat(height))
+            context.scaleBy(x: scale, y: -scale)
+            toolbar.layer.render(in: context)
         }
         guard let data = context.data else { return nil }
         return core.makeTexture(width: width, height: height, bytes: data, bytesPerRow: context.bytesPerRow)
@@ -153,8 +272,31 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     // MARK: WebKit
 
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        guard let body = message.body as? [String: Any], body["video"] as? Bool == true else {
+            replyHandler(nil, nil)
+            return
+        }
+        lastVideo = CACurrentMediaTime()
+        videoBlocked = body["blocked"] as? Bool == true
+        let values = correction()
+        let size = desk.bounds.size
+        let reply: [String: Any] = [
+            "correct": correctVideo, "cinema": cinema, "command": command?.rawValue ?? "",
+            "red": values.red, "blue": values.blue,
+            "k": zoom * pixelsPerPoint, "top": barShown * pixelsPerPoint,
+            "cw": size.width * pixelsPerPoint, "ch": size.height * pixelsPerPoint,
+        ]
+        command = nil
+        replyHandler(reply, nil)
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        if let url = webView.url { address = url.absoluteString }
+        let text = webView.url?.absoluteString ?? ""
+        address = text == "about:blank" ? "" : text
+        addressLabel.text = address.isEmpty ? "الرئيسية" : (webView.url?.host ?? address)
     }
 
     /// Links that ask for a new window open in the same one.

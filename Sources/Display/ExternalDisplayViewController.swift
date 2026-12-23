@@ -6,6 +6,7 @@ final class ExternalDisplayViewController: UIViewController {
     private let model: AppModel
     private var metalView: MTKView?
     private var renderer: CorrectionRenderer?
+    private var cursor: UIImageView?
 
     init(model: AppModel) {
         self.model = model
@@ -26,10 +27,7 @@ final class ExternalDisplayViewController: UIViewController {
             return
         }
         // The web view sits underneath; the Metal view covers it except in direct mode.
-        let web = model.browser.webView
-        web.frame = view.bounds
-        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(web)
+        view.addSubview(model.browser.rootView())
 
         let metalView = MTKView(frame: view.bounds, device: core.device)
         metalView.colorPixelFormat = MetalCore.pixelFormat
@@ -42,6 +40,25 @@ final class ExternalDisplayViewController: UIViewController {
 
         self.metalView = metalView
         self.renderer = renderer
+
+        // The pointer is its own layer on top, so it moves at full frame rate.
+        let arrow = UIImageView(image: UIImage(systemName: "cursorarrow",
+                                               withConfiguration: UIImage.SymbolConfiguration(pointSize: 26, weight: .bold)))
+        arrow.tintColor = .white
+        arrow.layer.shadowColor = UIColor.black.cgColor
+        arrow.layer.shadowOpacity = 1
+        arrow.layer.shadowRadius = 2
+        arrow.layer.shadowOffset = .zero
+        view.addSubview(arrow)
+        cursor = arrow
+        model.browser.cursorMoved = { [weak self] point in self?.moveCursor(to: point) }
+    }
+
+    private func moveCursor(to point: CGPoint) {
+        guard let cursor else { return }
+        // The arrow's tip is near the top left of the symbol.
+        cursor.frame.origin = CGPoint(x: point.x - 4, y: point.y - 2)
+        cursor.isHidden = model.screenMode == .patterns || model.calibration.active
     }
 
     override func viewDidLayoutSubviews() {
@@ -55,6 +72,8 @@ final class ExternalDisplayViewController: UIViewController {
                           height: (view.bounds.height * scale).rounded())
         metalView.drawableSize = size
         metalView.preferredFramesPerSecond = screen.maximumFramesPerSecond
+
+        model.browser.layout(size: view.bounds.size, pixelsPerPoint: scale)
 
         let info = DisplayInfo(screen: screen, drawable: size)
         if info != model.display {

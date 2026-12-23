@@ -35,8 +35,11 @@ final class CorrectionRenderer: NSObject, MTKViewDelegate {
 
         let onGlasses = role == .glasses
         if onGlasses {
+            // No pointer over the calibration crosses or the test patterns.
+            view.superview?.subviews.last?.isHidden = model.calibration.active || model.screenMode == .patterns
             // Direct mode: hide the Metal picture and let the web view underneath show.
-            let direct = model.screenMode == .direct && !model.calibration.active
+            let video = model.screenMode == .browser && model.browser.videoActive
+            let direct = (model.screenMode == .direct || video) && !model.calibration.active
             view.alpha = direct ? 0 : 1
             if direct { return }
         }

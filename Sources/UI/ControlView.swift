@@ -17,9 +17,7 @@ struct ControlView: View {
                 }
                 .pickerStyle(.segmented)
 
-                if model.screenMode != .patterns {
-                    BrowserControls(model: model)
-                }
+                Toggle("تصحيح الفيديو داخل الصفحة", isOn: $model.browser.correctVideo)
 
                 CalibrationControls(model: model)
 

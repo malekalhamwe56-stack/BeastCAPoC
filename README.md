@@ -9,6 +9,8 @@ A minimal iPhone app that draws test patterns on VITURE Beast XR glasses connect
 - **Corrected browser:** the page is snapshotted and drawn through the shader. Good for reading; video does not play smoothly and may show black.
 - **Direct browser:** the web view itself on the glasses, smooth, without correction.
 - Clicks, scrolling and typing are sent with JavaScript, so content inside frames from other sites does not respond.
+- **Desktop on the glasses:** home screen, toolbar (back, forward, reload, home, keyboard, cinema) and a pointer. The phone is the trackpad and keyboard.
+- **Video:** while a large video is on screen the web view is shown live and the video is redrawn through WebGL with the same shift. The rest of that page is uncorrected meanwhile. Cross-origin or protected video may stay uncorrected or black.
 - **9-point calibration:** fits the offset and radial sliders from nine measured offsets.
 
 ## What iOS allows (checked December 2026, iOS 27)

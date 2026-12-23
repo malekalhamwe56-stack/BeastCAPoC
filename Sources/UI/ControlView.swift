@@ -17,7 +17,7 @@ struct ControlView: View {
                 }
                 .pickerStyle(.segmented)
 
-                Toggle("تصحيح الفيديو داخل الصفحة", isOn: $model.browser.correctVideo)
+                Toggle("تصحيح الفيديو داخل الصفحة", isOn: Binding(get: { model.browser.correctVideo }, set: { model.browser.correctVideo = $0 }))
 
                 CalibrationControls(model: model)
 

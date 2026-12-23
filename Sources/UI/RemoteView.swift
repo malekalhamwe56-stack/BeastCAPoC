@@ -22,7 +22,7 @@ struct RemoteView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.gray.opacity(0.18), in: RoundedRectangle(cornerRadius: 18))
                 .overlay(alignment: .bottom) {
-                    Text("إصبع: المؤشر · نقرة: ضغط · ضغط مطوّل وسحب: إمساك الصفحة · إصبعان: تمرير · نقرة بإصبعين: رجوع · 3 أصابع يمين/يسار: تنقل")
+                    Text("إصبع: المؤشر · نقرة: ضغط · ضغط مطوّل وسحب: إمساك الصفحة · إصبعان: تمرير وتكبير · نقرة بإصبعين: رجوع · 3 أصابع يمين/يسار: تنقل")
                         .font(.caption2).foregroundStyle(.secondary).padding(8)
                         .allowsHitTesting(false)
                 }
@@ -39,6 +39,12 @@ struct RemoteView: View {
                 icon("playpause.fill") { browser.video(.toggle) }
                 icon("goforward.10") { browser.video(.ahead) }
                 icon(browser.cinema ? "tv.fill" : "tv") { browser.toggleCinema() }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            HStack {
+                icon("minus.magnifyingglass") { browser.zoomBy(-0.1) }
+                Text("\(Int((browser.zoom * 100).rounded()))%").font(.subheadline.monospacedDigit()).frame(width: 64)
+                icon("plus.magnifyingglass") { browser.zoomBy(0.1) }
             }
             .environment(\.layoutDirection, .leftToRight)
             if browser.videoBlocked {
@@ -83,7 +89,7 @@ private struct Touchpad: UIViewRepresentable {
     let browser: BrowserController
 
     @MainActor
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         let browser: BrowserController
         init(browser: BrowserController) { self.browser = browser }
 
@@ -96,11 +102,26 @@ private struct Touchpad: UIViewRepresentable {
             browser.moveCursor(dx: delta.x * gain, dy: delta.y * gain)
         }
 
+        private var pinching = false
+
+        @objc func pinch(_ pinch: UIPinchGestureRecognizer) {
+            if pinch.state == .ended || pinch.state == .cancelled { pinching = false }
+            guard pinch.state == .changed, abs(pinch.scale - 1) > 0.12 else { return }
+            pinching = true
+            browser.zoomBy(pinch.scale > 1 ? 0.1 : -0.1)
+            pinch.scale = 1
+        }
+
+        func gestureRecognizer(_ first: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith second: UIGestureRecognizer) -> Bool {
+            first is UIPinchGestureRecognizer || second is UIPinchGestureRecognizer
+        }
+
         @objc func scroll(_ pan: UIPanGestureRecognizer) {
             let delta = pan.translation(in: pan.view)
             pan.setTranslation(.zero, in: pan.view)
             if pan.state == .began { browser.drag(true) }
-            browser.scroll(dx: -delta.x * 2, dy: -delta.y * 2)
+            if !pinching { browser.scroll(dx: -delta.x * 2, dy: -delta.y * 2) }
             if pan.state == .ended || pan.state == .cancelled { browser.drag(false) }
         }
 
@@ -151,7 +172,10 @@ private struct Touchpad: UIViewRepresentable {
         right.numberOfTouchesRequired = 3
         let grab = UILongPressGestureRecognizer(target: target, action: #selector(Coordinator.grab))
         grab.minimumPressDuration = 0.3
-        [move, scroll, grab, tap, back, left, right].forEach(view.addGestureRecognizer)
+        let pinch = UIPinchGestureRecognizer(target: target, action: #selector(Coordinator.pinch))
+        pinch.delegate = target
+        scroll.delegate = target
+        [move, scroll, pinch, grab, tap, back, left, right].forEach(view.addGestureRecognizer)
         return view
     }
 

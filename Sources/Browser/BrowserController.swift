@@ -46,10 +46,15 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
     @ObservationIgnored private var lastStart = 0.0
     @ObservationIgnored private var lastVideo = 0.0
     @ObservationIgnored private var lastHover = 0.0
-    @ObservationIgnored private var command: VideoCommand?
     @ObservationIgnored private var pixelsPerPoint: CGFloat = 1
 
-    private let zoom: CGFloat = 1.25
+    private(set) var zoom: CGFloat = BrowserController.savedZoom
+    private static var savedZoom: CGFloat {
+        let value = UserDefaults.standard.double(forKey: "browser.zoom")
+        return value > 0 ? value : 1.25
+    }
+    @ObservationIgnored private let token = UUID().uuidString
+    @ObservationIgnored private let zoomLabel = UILabel()
     private let barHeight: CGFloat = 56
 
     var videoActive: Bool { CACurrentMediaTime() - lastVideo < 1.2 }
@@ -64,7 +69,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
         configuration.defaultWebpagePreferences.preferredContentMode = .desktop
         configuration.userContentController.addScriptMessageHandler(self, contentWorld: .defaultClient, name: "beast")
         configuration.userContentController.addUserScript(WKUserScript(
-            source: WebScripts.video, injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: .defaultClient))
+            source: WebScripts.video.replacingOccurrences(of: "__TOKEN__", with: token), injectionTime: .atDocumentEnd, forMainFrameOnly: false, in: .defaultClient))
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -88,6 +93,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
             ("house.fill", { [weak self] in self?.home() }),
             ("keyboard", { [weak self] in self?.keyboardRequests += 1 }),
             ("tv", { [weak self] in self?.toggleCinema() }),
+            ("minus.magnifyingglass", { [weak self] in self?.zoomBy(-0.1) }),
+            ("plus.magnifyingglass", { [weak self] in self?.zoomBy(0.1) }),
         ]
         for (icon, action) in items {
             let image = UIImageView(image: UIImage(systemName: icon))
@@ -98,7 +105,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
             toolbar.addSubview(image)
             buttons.append((image, action))
         }
-        for label in [addressLabel, clockLabel] {
+        zoomLabel.text = "\(Int((zoom * 100).rounded()))%"
+        for label in [addressLabel, clockLabel, zoomLabel] {
             label.textColor = .white
             label.font = .systemFont(ofSize: 20)
             label.textAlignment = .center
@@ -127,7 +135,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
         }
         let left = 10 + CGFloat(buttons.count) * 68
         clockLabel.frame = CGRect(x: size.width - 100, y: 6, width: 90, height: 44)
-        addressLabel.frame = CGRect(x: left + 8, y: 6, width: max(size.width - left - 120, 0), height: 44)
+        addressLabel.frame = CGRect(x: left + 8, y: 6, width: max(size.width - left - 200, 0), height: 44)
+        zoomLabel.frame = CGRect(x: size.width - 186, y: 6, width: 80, height: 44)
         moveCursor(dx: 0, dy: 0)
     }
 
@@ -160,7 +169,18 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
         arrange()
     }
 
-    func video(_ command: VideoCommand) { self.command = command }
+    func video(_ command: VideoCommand) {
+        web?.evaluateJavaScript("window.__beastVideo('\(command.rawValue)')", in: nil, in: .defaultClient,
+                                completionHandler: nil)
+    }
+
+    /// Page size, like zoom in a desktop browser. 1 is 100%.
+    func zoomBy(_ step: CGFloat) {
+        zoom = min(max(((zoom + step) * 10).rounded() / 10, 0.5), 3)
+        web?.pageZoom = zoom
+        zoomLabel.text = "\(Int((zoom * 100).rounded()))%"
+        UserDefaults.standard.set(Double(zoom), forKey: "browser.zoom")
+    }
 
     func moveCursor(dx: CGFloat, dy: CGFloat) {
         let size = desk.bounds.size
@@ -299,14 +319,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
             if addressLabel.frame.contains(point) { keyboardRequests += 1 }
             return
         }
-        let script = """
-        (function(){var e=\(Self.target)(\(pagePoint),['pointerdown','mousedown','pointerup','mouseup']);
-        if(!e)return false;var f=e.closest('input,textarea,[contenteditable]');
-        if(f){f.focus();f.click();return !/^(button|submit|checkbox|radio|range)$/.test(f.type);}
-        if(e.click)e.click();else e.dispatchEvent(new MouseEvent('click',{bubbles:true}));return false;})()
-        """
-        web?.evaluateJavaScript(script) { [weak self] result, _ in
-            if result as? Bool == true { self?.keyboardRequests += 1 }
+        web?.evaluateJavaScript("window.__beastClick(\(pagePoint))", in: nil, in: .defaultClient) { [weak self] result in
+            if case .success(let value) = result, value as? Bool == true { self?.keyboardRequests += 1 }
         }
     }
 
@@ -395,12 +409,11 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
         let values = correction()
         let size = desk.bounds.size
         let reply: [String: Any] = [
-            "correct": correctVideo, "cinema": cinema, "command": command?.rawValue ?? "",
+            "correct": correctVideo, "cinema": cinema,
             "red": values.red, "blue": values.blue,
             "k": zoom * pixelsPerPoint, "top": barShown * pixelsPerPoint,
             "cw": size.width * pixelsPerPoint, "ch": size.height * pixelsPerPoint,
         ]
-        command = nil
         replyHandler(reply, nil)
     }
 
@@ -436,7 +449,11 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, WKS
     /// Links that ask for a new window open in the same one.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }
+        if navigationAction.targetFrame == nil,
+           navigationAction.navigationType == .linkActivated
+            || navigationAction.request.url?.host == webView.url?.host {
+            webView.load(navigationAction.request)
+        }
         return nil
     }
 }

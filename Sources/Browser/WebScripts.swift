@@ -111,9 +111,6 @@ enum WebScripts {
             if (!v || !c) { remove(); return; }
             theatred = v;
             theater(v, c.cinema);
-            if (c.command === 'toggle') { if (v.paused) v.play(); else v.pause(); }
-            if (c.command === 'back') v.currentTime -= 10;
-            if (c.command === 'ahead') v.currentTime += 10;
             if (!c.correct || v.__beastBlocked) { remove(); return; }
             if (overlay && overlay.video !== v) remove();
             var fresh = !overlay;
@@ -124,6 +121,75 @@ enum WebScripts {
           });
       }
       setInterval(tick, 400);
+
+      // Clicks and player commands. The app calls the main frame, which passes them into
+      // embedded frames (most video players), where scripts of the outer page cannot reach.
+      var TOKEN = '__TOKEN__';
+      function hit(x, y) {
+        var e = document.elementFromPoint(x, y);
+        while (e && e.shadowRoot) {
+          var inner = e.shadowRoot.elementFromPoint(x, y);
+          if (!inner || inner === e) break;
+          e = inner;
+        }
+        return e;
+      }
+      function pass(frame, message) {
+        if (frame.contentWindow) frame.contentWindow.postMessage({ beast: TOKEN, message: message }, '*');
+      }
+      function videoAt(x, y) {
+        return Array.prototype.find.call(document.querySelectorAll('video'), function (v) {
+          var r = v.getBoundingClientRect();
+          // Only the middle of the picture: the edges hold the player's own controls.
+          return Math.abs(x - r.left - r.width / 2) < r.width / 4 && Math.abs(y - r.top - r.height / 2) < r.height / 4;
+        });
+      }
+      function click(x, y) {
+        var e = hit(x, y);
+        if (!e) return false;
+        if (e.tagName === 'IFRAME') {
+          var r = e.getBoundingClientRect();
+          pass(e, { kind: 'click', x: x - r.left - e.clientLeft, y: y - r.top - e.clientTop });
+          return false;
+        }
+        var video = videoAt(x, y), wasPaused = video && video.paused;
+        ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(function (t) {
+          e.dispatchEvent(new (t.indexOf('pointer') === 0 ? PointerEvent : MouseEvent)(t,
+            { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, view: window }));
+        });
+        var field = e.closest('input,textarea,[contenteditable]');
+        if (field) {
+          field.focus(); field.click();
+          return !/^(button|submit|checkbox|radio|range)$/.test(field.type);
+        }
+        if (e.click) e.click(); else e.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+        // Some players only react to real touches: start the video if the click did not.
+        if (wasPaused) setTimeout(function () { if (video.paused) video.play(); }, 350);
+        return false;
+      }
+      function control(command) {
+        var best = null, area = 0;
+        document.querySelectorAll('video').forEach(function (v) {
+          var r = v.getBoundingClientRect();
+          if (r.width * r.height > area) { best = v; area = r.width * r.height; }
+        });
+        if (best) {
+          if (command === 'toggle') { if (best.paused) best.play(); else best.pause(); }
+          if (command === 'back') best.currentTime -= 10;
+          if (command === 'ahead') best.currentTime += 10;
+        }
+        document.querySelectorAll('iframe').forEach(function (f) { pass(f, { kind: 'video', command: command }); });
+      }
+      window.addEventListener('message', function (event) {
+        var data = event.data;
+        if (!event.isTrusted || event.source !== window.parent || window === window.top) return;
+        if (!data || data.beast !== TOKEN) return;
+        event.stopImmediatePropagation();
+        if (data.message.kind === 'click') click(data.message.x, data.message.y);
+        if (data.message.kind === 'video') control(data.message.command);
+      }, true);
+      window.__beastClick = click;
+      window.__beastVideo = control;
     })();
     """#
 

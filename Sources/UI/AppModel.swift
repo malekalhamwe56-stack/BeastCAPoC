@@ -2,6 +2,15 @@ import AVFAudio
 import Observation
 import UIKit
 
+/// What the glasses show.
+enum ScreenMode: String, CaseIterable, Identifiable {
+    case patterns = "أنماط الفحص"
+    case browser = "متصفح مصحح"
+    case direct = "متصفح مباشر"
+
+    var id: String { rawValue }
+}
+
 /// State shared by the phone controls and the renderer. Both run on the main actor,
 /// so a slider change is used by the very next frame.
 @MainActor
@@ -12,6 +21,9 @@ final class AppModel {
     var settings = CorrectionSettings() {
         didSet { save() }
     }
+    var screenMode: ScreenMode = .patterns
+    var calibration = Calibration()
+    let browser = BrowserController()
     var pattern: TestPattern = .alignment
     var filter: ResampleFilter = .catmullRom
     var compare: CompareMode = .corrected
@@ -30,6 +42,29 @@ final class AppModel {
         }
     }
 
+    func startCalibration() {
+        guard let size = display?.drawable else { return }
+        calibration.point = 0
+        calibration.editingBlue = false
+        calibration.seed(redOffset: SIMD2(settings.redX, settings.redY), redRadial: settings.redRadial,
+                         blueOffset: SIMD2(settings.blueX, settings.blueY), blueRadial: settings.blueRadial,
+                         width: Float(size.width), height: Float(size.height))
+        calibration.active = true
+    }
+
+    func finishCalibration(save: Bool) {
+        calibration.active = false
+        guard save, let size = display?.drawable else { return }
+        let width = Float(size.width)
+        let height = Float(size.height)
+        let red = Calibration.fit(calibration.red, width: width, height: height)
+        let blue = Calibration.fit(calibration.blue, width: width, height: height)
+        settings = CorrectionSettings(redX: red.offset.x, redY: red.offset.y,
+                                      blueX: blue.offset.x, blueY: blue.offset.y,
+                                      redRadial: red.radial, blueRadial: blue.radial)
+        log("Calibration saved")
+    }
+
     func uniforms() -> ChromaUniforms {
         ChromaUniforms(
             redOffset: SIMD2(settings.redX, settings.redY),
@@ -37,7 +72,8 @@ final class AppModel {
             redRadial: settings.redRadial,
             blueRadial: settings.blueRadial,
             filterMode: filter.rawValue,
-            compareMode: holdingOriginal ? CompareMode.original.rawValue : compare.rawValue)
+            // The calibration crosses carry their own offsets and must not be shifted again.
+            compareMode: holdingOriginal || calibration.active ? CompareMode.original.rawValue : compare.rawValue)
     }
 
     func log(_ message: String) {

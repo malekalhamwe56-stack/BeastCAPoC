@@ -4,6 +4,13 @@ A minimal iPhone app that draws test patterns on VITURE Beast XR glasses connect
 
 **Status: not yet tested on a real iPhone or real glasses, and not yet compiled.** This was written without a Mac. The shader maths was tested on a CPU (see Verification). Whether the proof of concept works depends on the on-device test below.
 
+## Browser and calibration (not yet tried on a device)
+
+- **Corrected browser:** the page is snapshotted and drawn through the shader. Good for reading; video does not play smoothly and may show black.
+- **Direct browser:** the web view itself on the glasses, smooth, without correction.
+- Clicks, scrolling and typing are sent with JavaScript, so content inside frames from other sites does not respond.
+- **9-point calibration:** fits the offset and radial sliders from nine measured offsets.
+
 ## What iOS allows (checked December 2026, iOS 27)
 
 | Question | Answer |

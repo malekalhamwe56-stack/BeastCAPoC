@@ -25,6 +25,12 @@ final class ExternalDisplayViewController: UIViewController {
             model.log("Metal pipeline unavailable")
             return
         }
+        // The web view sits underneath; the Metal view covers it except in direct mode.
+        let web = model.browser.webView
+        web.frame = view.bounds
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(web)
+
         let metalView = MTKView(frame: view.bounds, device: core.device)
         metalView.colorPixelFormat = MetalCore.pixelFormat
         metalView.autoResizeDrawable = false

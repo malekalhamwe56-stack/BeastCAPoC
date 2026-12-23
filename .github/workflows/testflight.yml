@@ -2,7 +2,7 @@ name: Build and send to TestFlight
 
 on:
   push:
-    branches: [main]
+    branches: [main, browser]
   workflow_dispatch:
 
 jobs:
@@ -12,7 +12,8 @@ jobs:
     env:
       BUNDLE: com.malekalhamwe.beastca
       KEY_ID: QU7F5384FV
-      HAS_SIGNING: ${{ secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' }}
+      # A push to a side branch only compiles; upload happens from main or a manual run.
+      HAS_SIGNING: ${{ secrets.ASC_KEY_P8 != '' && secrets.APPLE_TEAM_ID != '' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
 
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +25,11 @@ jobs:
 
       - name: Shader maths tests (CPU)
         run: sh Verification/run_shader_tests.sh
+
+      - name: Calibration maths test
+        run: |
+          xcrun swiftc -parse-as-library Sources/Engine/Calibration.swift Verification/calibration_tests.swift -o "$RUNNER_TEMP/calibration_tests"
+          "$RUNNER_TEMP/calibration_tests"
 
       # Works without any secrets: proves the Swift code and the Metal shader compile.
       - name: Compile check (unsigned)

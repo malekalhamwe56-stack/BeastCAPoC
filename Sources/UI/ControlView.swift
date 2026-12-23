@@ -12,6 +12,17 @@ struct ControlView: View {
             VStack(alignment: .leading, spacing: 18) {
                 status
 
+                Picker("على النظارة", selection: $model.screenMode) {
+                    ForEach(ScreenMode.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+
+                if model.screenMode != .patterns {
+                    BrowserControls(model: model)
+                }
+
+                CalibrationControls(model: model)
+
                 VStack(alignment: .leading, spacing: 4) {
                     LoupeView(model: model)
                         .aspectRatio(16.0 / 9.0, contentMode: .fit)

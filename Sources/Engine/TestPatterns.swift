@@ -38,6 +38,25 @@ enum PatternRenderer {
         }
     }
 
+    /// Green reference cross plus the red or blue cross at the offset being measured.
+    static func calibrationTexture(_ c: Calibration, width: Int, height: Int, core: MetalCore) -> (any MTLTexture)? {
+        makeTexture(width: width, height: height, core: core) { context in
+            let p = Calibration.position(c.point, width: Float(width), height: Float(height))
+            let offset = c.editingBlue ? c.blue[c.point] : c.red[c.point]
+            func cross(_ x: Float, _ y: Float, _ color: CGColor) {
+                context.setFillColor(color)
+                context.fill(CGRect(x: CGFloat(x) - 40, y: CGFloat(y) - 1, width: 80, height: 2))
+                context.fill(CGRect(x: CGFloat(x) - 1, y: CGFloat(y) - 40, width: 2, height: 80))
+            }
+            context.setBlendMode(.plusLighter)
+            cross(p.x.rounded(), p.y.rounded(), green)
+            cross(p.x.rounded() + offset.x, p.y.rounded() + offset.y, c.editingBlue ? blue : red)
+            context.setBlendMode(.normal)
+            label("\(c.point + 1)/9", at: CGPoint(x: CGFloat(width) / 2 - 20, y: CGFloat(height) * 0.3),
+                  size: 22, color: .gray, context: context)
+        }
+    }
+
     /// Small white cross used by the magnified preview on the phone.
     static func loupeTexture(width: Int, height: Int, core: MetalCore) -> (any MTLTexture)? {
         makeTexture(width: width, height: height, core: core) { context in

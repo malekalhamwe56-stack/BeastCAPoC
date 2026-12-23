@@ -33,11 +33,29 @@ final class CorrectionRenderer: NSObject, MTKViewDelegate {
         let height = Int(view.drawableSize.height)
         guard width > 0, height > 0 else { return }
 
-        let key = "\(role == .loupe ? "loupe" : model.pattern.rawValue) \(width)x\(height)"
-        if key != sourceKey {
+        let onGlasses = role == .glasses
+        if onGlasses {
+            // Direct mode: hide the Metal picture and let the web view underneath show.
+            let direct = model.screenMode == .direct && !model.calibration.active
+            view.alpha = direct ? 0 : 1
+            if direct { return }
+        }
+
+        var key = "\(role == .loupe ? "loupe" : model.pattern.rawValue) \(width)x\(height)"
+        if onGlasses && model.calibration.active {
+            let c = model.calibration
+            let offset = c.editingBlue ? c.blue[c.point] : c.red[c.point]
+            key = "calibration \(c.point) \(c.editingBlue) \(offset.x) \(offset.y) \(width)x\(height)"
+        }
+        if onGlasses && model.screenMode == .browser && !model.calibration.active {
+            source = model.browser.frame(width: width, height: height, core: core)
+            sourceKey = ""
+        } else if key != sourceKey {
             source = role == .loupe
                 ? PatternRenderer.loupeTexture(width: width, height: height, core: core)
-                : PatternRenderer.texture(for: model.pattern, width: width, height: height, core: core)
+                : onGlasses && model.calibration.active
+                    ? PatternRenderer.calibrationTexture(model.calibration, width: width, height: height, core: core)
+                    : PatternRenderer.texture(for: model.pattern, width: width, height: height, core: core)
             sourceKey = key
         }
 

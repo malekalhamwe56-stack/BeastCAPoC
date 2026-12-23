@@ -1,7 +1,7 @@
 import UIKit
 
 /// The three pointers on the glasses: arrow, pointing hand (over something clickable)
-/// and open hand (while dragging). Dark with a white rim, drawn on a 32 x 32 grid.
+/// and open hand (while dragging). No rim: black over light content, white over dark.
 enum CursorShape {
     case arrow, hand, grab
 
@@ -14,7 +14,7 @@ enum CursorShape {
         }
     }
 
-    /// White slits that separate the fingers.
+    /// Thin slits that separate the fingers.
     var slits: UIBezierPath {
         let lines: [(CGFloat, CGFloat, CGFloat)] = switch self {
         case .arrow: []
@@ -68,7 +68,6 @@ enum CursorShape {
 }
 
 final class CursorView: UIView {
-    private let rim = CAShapeLayer()
     private let fill = CAShapeLayer()
     private let slits = CAShapeLayer()
     private var shape = CursorShape.arrow
@@ -78,31 +77,32 @@ final class CursorView: UIView {
     override init(frame: CGRect) {
         super.init(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
         isUserInteractionEnabled = false
-        rim.strokeColor = UIColor.white.cgColor
-        rim.fillColor = UIColor.white.cgColor
-        rim.lineWidth = 4.5
-        rim.lineJoin = .round
-        rim.shadowOpacity = 0.45
-        rim.shadowRadius = 3
-        rim.shadowOffset = CGSize(width: 0, height: 2)
-        fill.fillColor = UIColor(red: 0.12, green: 0.12, blue: 0.16, alpha: 1).cgColor
-        fill.strokeColor = fill.fillColor
-        fill.lineWidth = 0.5
+        fill.lineWidth = 1
         fill.lineJoin = .round
-        layer.addSublayer(rim)
         layer.addSublayer(fill)
-        slits.strokeColor = UIColor.white.cgColor
         slits.lineWidth = 1.2
         slits.lineCap = .round
         layer.addSublayer(slits)
         transform = CGAffineTransform(scaleX: scale, y: scale)
         apply()
+        colour(onDark: false)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func update(point: CGPoint, shape: CursorShape) {
+    private func colour(onDark: Bool) {
+        let main = (onDark ? UIColor.white : UIColor.black).cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fill.fillColor = main
+        fill.strokeColor = main
+        slits.strokeColor = (onDark ? UIColor.black : UIColor.white).cgColor
+        CATransaction.commit()
+    }
+
+    func update(point: CGPoint, shape: CursorShape, onDark: Bool) {
+        colour(onDark: onDark)
         self.point = point
         if shape != self.shape {
             self.shape = shape
@@ -121,7 +121,6 @@ final class CursorView: UIView {
     }
 
     private func apply() {
-        rim.path = shape.path.cgPath
         fill.path = shape.path.cgPath
         slits.path = shape.slits.cgPath
         place()

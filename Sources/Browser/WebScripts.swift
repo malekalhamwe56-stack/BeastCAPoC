@@ -73,7 +73,9 @@ enum WebScripts {
         var o = overlay;
         if (!o) return;
         var v = o.video, c = o.cfg, r = v.getBoundingClientRect();
-        var w = Math.max(1, Math.round(r.width * c.k)), h = Math.max(1, Math.round(r.height * c.k));
+        // Glasses pixels per CSS pixel, measured in the main page.
+        var k = window === window.top ? c.cw / window.innerWidth : c.k;
+        var w = Math.max(1, Math.round(r.width * k)), h = Math.max(1, Math.round(r.height * k));
         if (o.canvas.width !== w || o.canvas.height !== h) {
           o.canvas.width = o.flat.width = w; o.canvas.height = o.flat.height = h;
         }
@@ -89,7 +91,7 @@ enum WebScripts {
           gl.viewport(0, 0, w, h);
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, o.flat);
           gl.uniform2f(o.at.size, w, h);
-          gl.uniform2f(o.at.origin, r.left * c.k, c.top + r.top * c.k);
+          gl.uniform2f(o.at.origin, r.left * k, c.top + r.top * k);
           gl.uniform2f(o.at.screen, c.cw, c.ch);
           gl.uniform3fv(o.at.red, c.red);
           gl.uniform3fv(o.at.blue, c.blue);

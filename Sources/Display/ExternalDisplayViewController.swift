@@ -43,7 +43,9 @@ final class ExternalDisplayViewController: UIViewController {
         // The pointer is its own layer on top, so it moves at full frame rate.
         let pointer = CursorView(frame: .zero)
         view.addSubview(pointer)
-        model.browser.cursorChanged = { [weak pointer] point, shape in pointer?.update(point: point, shape: shape) }
+        model.browser.cursorChanged = { [weak pointer] point, shape, onDark in
+            pointer?.update(point: point, shape: shape, onDark: onDark)
+        }
         model.browser.clicked = { [weak pointer] in pointer?.pulse() }
     }
 
